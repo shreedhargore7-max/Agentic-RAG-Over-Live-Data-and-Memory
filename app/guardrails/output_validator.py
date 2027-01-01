@@ -1,335 +1,61 @@
-from typing import Dict, Any, List
+"""Catches claims about blockers, deadlines and completion without evidence."""
+
+import re
+from typing import Any, Dict, List
+
+NEGATED_BLOCKER = re.compile(
+    r"\b(?:no|not|without|isn't|aren't)\b[^.\n]{0,60}?\bblock(?:er|ers|ed|ing)\b",
+    re.IGNORECASE,
+)
+BLOCKER = re.compile(r"\bblock(?:er|ers|ed|ing)\b", re.IGNORECASE)
+
+DEADLINE_CLAIM = re.compile(
+    r"\b(?:deadline|due date|milestone)\s*(?:is|:|on)|\bdue (?:on|by)\b",
+    re.IGNORECASE,
+)
+DEADLINE = re.compile(r"\b(?:deadline|due|milestone)\b", re.IGNORECASE)
+
+COMPLETION_CLAIM = re.compile(
+    r"\b(?:is|are|was|were|been)\s+(?:now\s+|already\s+|successfully\s+)?"
+    r"(?:completed?|finished|done)\b",
+    re.IGNORECASE,
+)
+COMPLETION = re.compile(r"\b(?:done|completed?|closed|resolved|finished)\b", re.IGNORECASE)
+
+
+def _text(value: Any) -> str:
+    """All values in the evidence. An empty field is not evidence."""
+    if isinstance(value, dict):
+        parts = [
+            f"due {item}" if key == "due_date" and item else _text(item)
+            for key, item in value.items()
+            if key != "question"
+        ]
+        return "\n".join(part for part in parts if part)
+    if isinstance(value, list):
+        return "\n".join(_text(item) for item in value)
+    return "" if value is None else str(value)
 
 
 def validate_output(
     answer: str,
     evidence: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """
-    Validate the final answer before it is returned to the user.
+    if not answer or not answer.strip():
+        return {"passed": False, "errors": ["Final answer is empty."]}
 
-    The validator checks:
-    1. The answer is not empty.
-    2. The answer does not contain obvious unsupported claims.
-    3. A task marked 'To Do' is not automatically treated as a blocker.
-    4. The answer does not claim blockers when the evidence explicitly
-       says that no confirmed blocker exists.
-
-    Returns:
-        {
-            "passed": bool,
-            "errors": [...]
-        }
-    """
-
+    found = _text(evidence)
     errors: List[str] = []
 
-    # ---------------------------------------------------------
-    # BASIC VALIDATION
-    # ---------------------------------------------------------
+    # "No confirmed blocker" in a document is not evidence of a blocker.
+    claims_blocker = BLOCKER.search(NEGATED_BLOCKER.sub("", answer))
+    if claims_blocker and not BLOCKER.search(NEGATED_BLOCKER.sub("", found)):
+        errors.append("The answer names a blocker, but no evidence does.")
 
-    if not answer or not answer.strip():
-        return {
-            "passed": False,
-            "errors": [
-                "Final answer is empty."
-            ],
-        }
+    if DEADLINE_CLAIM.search(answer) and not DEADLINE.search(found):
+        errors.append("The answer states a deadline, but no evidence does.")
 
-    if not evidence:
-        return {
-            "passed": False,
-            "errors": [
-                "No evidence was available for output validation."
-            ],
-        }
+    if COMPLETION_CLAIM.search(answer) and not COMPLETION.search(found):
+        errors.append("The answer says work is complete, but no evidence does.")
 
-    answer_lower = answer.lower()
-
-    # ---------------------------------------------------------
-    # BUILD EVIDENCE TEXT
-    # ---------------------------------------------------------
-
-    evidence_text = ""
-
-    for item in evidence:
-
-        if not isinstance(item, dict):
-            continue
-
-        for key, value in item.items():
-
-            if value is None:
-                continue
-
-            evidence_text += (
-                f"{key}: {value}\n"
-            )
-
-    evidence_lower = evidence_text.lower()
-
-    # ---------------------------------------------------------
-    # CHECK 1:
-    # TO DO DOES NOT MEAN BLOCKER
-    # ---------------------------------------------------------
-
-    blocker_claims = [
-        "is a blocker",
-        "are blockers",
-        "is currently a blocker",
-        "are currently blockers",
-        "marked as blocker",
-        "marked as blockers",
-        "identified as blockers",
-        "identified as a blocker",
-    ]
-
-    todo_terms = [
-        "to do",
-        "todo",
-        "to-do",
-    ]
-
-    has_blocker_claim = any(
-        phrase in answer_lower
-        for phrase in blocker_claims
-    )
-
-    has_todo_evidence = any(
-        phrase in evidence_lower
-        for phrase in todo_terms
-    )
-
-    # If the answer claims ordinary To Do tasks are blockers,
-    # reject the output unless the evidence explicitly supports it.
-
-    if has_blocker_claim and has_todo_evidence:
-
-        explicit_blocker_evidence = any(
-            phrase in evidence_lower
-            for phrase in [
-                "confirmed blocker",
-                "critical blocker",
-                "blocking",
-                "blocked",
-                "is a blocker",
-                "are blockers",
-            ]
-        )
-
-        if not explicit_blocker_evidence:
-
-            errors.append(
-                "The answer appears to treat a 'To Do' task "
-                "as a blocker without explicit blocker evidence."
-            )
-
-    # ---------------------------------------------------------
-    # CHECK 2:
-    # EXPLICIT NO-BLOCKER EVIDENCE
-    # ---------------------------------------------------------
-
-    no_blocker_phrases = [
-        "no confirmed production blocker",
-        "no documented critical blocker",
-        "no confirmed blocker",
-        "no critical blocker",
-        "no blocker",
-        "no blockers",
-    ]
-
-    evidence_says_no_blocker = any(
-        phrase in evidence_lower
-        for phrase in no_blocker_phrases
-    )
-
-    if evidence_says_no_blocker:
-
-        contradictory_claims = [
-            "all four issues",
-            "all issues are blockers",
-            "all tasks are blockers",
-            "all listed tasks are blockers",
-            "these issues are explicitly identified as blockers",
-            "these tasks are blockers",
-            "the tasks are blockers",
-        ]
-
-        for claim in contradictory_claims:
-
-            if claim in answer_lower:
-
-                errors.append(
-                    "The answer contradicts evidence stating "
-                    "that no confirmed or documented blocker exists."
-                )
-
-                break
-
-    # ---------------------------------------------------------
-    # CHECK 3:
-    # DO NOT CLAIM DEADLINES WITHOUT EVIDENCE
-    # ---------------------------------------------------------
-
-    deadline_claim_terms = [
-        "deadline is",
-        "deadline:",
-        "deadline on",
-        "due on",
-        "due date is",
-        "milestone is",
-        "milestone:",
-    ]
-
-    has_deadline_claim = any(
-        phrase in answer_lower
-        for phrase in deadline_claim_terms
-    )
-
-    deadline_evidence = any(
-        phrase in evidence_lower
-        for phrase in [
-            "deadline",
-            "due_date",
-            "due date",
-            "milestone",
-        ]
-    )
-
-    if has_deadline_claim and not deadline_evidence:
-
-        errors.append(
-            "The answer appears to contain a deadline or "
-            "milestone claim that is not supported by evidence."
-        )
-
-    # ---------------------------------------------------------
-    # CHECK 4:
-    # DO NOT CLAIM COMPLETION WITHOUT EVIDENCE
-    # ---------------------------------------------------------
-
-    completion_claim_terms = [
-        "completed",
-        "finished",
-        "successfully completed",
-        "has been completed",
-        "was completed",
-    ]
-
-    has_completion_claim = any(
-        phrase in answer_lower
-        for phrase in completion_claim_terms
-    )
-
-    completion_evidence = any(
-        phrase in evidence_lower
-        for phrase in [
-            "done",
-            "completed",
-            "closed",
-            "resolved",
-        ]
-    )
-
-    if has_completion_claim and not completion_evidence:
-
-        errors.append(
-            "The answer appears to claim task completion "
-            "without supporting evidence."
-        )
-
-    # ---------------------------------------------------------
-    # RESULT
-    # ---------------------------------------------------------
-
-    return {
-        "passed": len(errors) == 0,
-        "errors": errors,
-    }
-
-
-# -------------------------------------------------------------
-# DIRECT TEST
-# -------------------------------------------------------------
-
-if __name__ == "__main__":
-
-    print("=" * 70)
-    print("OUTPUT VALIDATOR TEST")
-    print("=" * 70)
-
-    evidence = [
-        {
-            "source": "rag",
-            "content": (
-                "The primary technical risk is the "
-                "database connection task. "
-                "No confirmed production blocker or "
-                "critical incident is documented here."
-            ),
-        },
-        {
-            "source": "jira",
-            "issue_key": "KAN-2",
-            "summary": "Fix database connection",
-            "status": "To Do",
-            "priority": "Medium",
-        },
-    ]
-
-    # ---------------------------------------------------------
-    # TEST 1 — VALID ANSWER
-    # ---------------------------------------------------------
-
-    valid_answer = """
-    The primary technical risk is the database connection task.
-    KAN-2 is currently To Do.
-    No confirmed production blocker is documented.
-    """
-
-    result = validate_output(
-        answer=valid_answer,
-        evidence=evidence,
-    )
-
-    print()
-    print("TEST 1 — VALID ANSWER")
-    print("PASSED:", result["passed"])
-    print("ERRORS:", result["errors"])
-
-    # ---------------------------------------------------------
-    # TEST 2 — INVALID BLOCKER CLAIM
-    # ---------------------------------------------------------
-
-    invalid_answer = """
-    KAN-2 is a blocker because it is currently To Do.
-    All listed tasks are blockers.
-    """
-
-    result = validate_output(
-        answer=invalid_answer,
-        evidence=evidence,
-    )
-
-    print()
-    print("TEST 2 — INVALID BLOCKER CLAIM")
-    print("PASSED:", result["passed"])
-    print("ERRORS:", result["errors"])
-
-    # ---------------------------------------------------------
-    # TEST 3 — INVALID DEADLINE CLAIM
-    # ---------------------------------------------------------
-
-    deadline_answer = """
-    Project X has a deadline on September 20.
-    """
-
-    result = validate_output(
-        answer=deadline_answer,
-        evidence=evidence,
-    )
-
-    print()
-    print("TEST 3 — UNSUPPORTED DEADLINE")
-    print("PASSED:", result["passed"])
-    print("ERRORS:", result["errors"])
+    return {"passed": not errors, "errors": errors}

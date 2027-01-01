@@ -37,33 +37,3 @@ def load_pdf(pdf_path: str) -> str:
         )
 
     return full_text
-
-
-if __name__ == "__main__":
-
-    base_dir = Path(__file__).resolve().parent.parent
-    pdf_path = base_dir / "data" / "sample.pdf"
-
-    print("=" * 60)
-    print("PDF LOADER TEST")
-    print("=" * 60)
-
-    print()
-    print(f"PDF: {pdf_path}")
-
-    try:
-        text = load_pdf(str(pdf_path))
-
-        print()
-        print("PDF LOADED SUCCESSFULLY")
-        print(f"Characters: {len(text)}")
-
-        print()
-        print("EXTRACTED TEXT")
-        print("-" * 60)
-        print(text)
-
-    except Exception as exc:
-        print()
-        print("PDF LOADER ERROR")
-        print(exc)

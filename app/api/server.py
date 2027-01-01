@@ -1,190 +1,52 @@
+"""HTTP API and web page. Run with: uvicorn app.api.server:app"""
+
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse
 
-from app.agent.graph import run_agent
+from app.agent.graph import NoPendingAction, resolve_action, run_agent
+from app.config import is_demo_mode
+from app.models.schemas import ActionDecision, AgentRequest, AgentResponse
 
-
-# =========================================================
-# FASTAPI APP
-# =========================================================
+INDEX_PAGE = Path(__file__).resolve().parents[1] / "frontend" / "index.html"
 
 app = FastAPI(
-    title="MCPPROJECT Agent API",
-    description="Multi-source project management AI agent",
-    version="1.0.0",
+    title="Project Assistant API",
+    description="Answers project questions from Jira, Gmail, Notion and documents.",
+    version="1.1.0",
 )
 
 
-# =========================================================
-# CORS
-# =========================================================
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(INDEX_PAGE)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-# =========================================================
-# REQUEST MODEL
-# =========================================================
-
-class AgentRequest(BaseModel):
-    user_query: str = Field(
-        ...,
-        min_length=1,
-        description="User question or action request.",
-    )
-
-    project_name: str = Field(
-        default="Project X",
-        description="Project name used by the agent.",
-    )
-
-    approved: bool = Field(
-        default=False,
-        description=(
-            "Explicit approval for an external "
-            "Jira/Gmail action."
-        ),
-    )
-
-
-# =========================================================
-# ROOT / HEALTH CHECK
-# =========================================================
-
-@app.get("/")
-def root():
-    return {
-        "status": "running",
-        "message": "MCPPROJECT Agent API is running.",
-    }
-
-
-# =========================================================
-# HEALTH ENDPOINT
-# =========================================================
 
 @app.get("/health")
 def health():
-    return {
-        "status": "healthy",
-        "service": "MCPPROJECT Agent API",
-    }
+    return {"status": "healthy", "demo_mode": is_demo_mode()}
 
 
-# =========================================================
-# AGENT ENDPOINT
-# =========================================================
-
-@app.post("/run")
-def run_endpoint(request: AgentRequest):
-    """
-    Main endpoint used by the frontend.
-
-    Normal question:
-        approved=False
-
-    Action request:
-        approved=False
-        -> action is detected
-        -> approval is requested
-
-    Approved action:
-        approved=True
-        -> action can be executed
-    """
-
+@app.post("/run", response_model=AgentResponse)
+def run(request: AgentRequest):
+    """Answer a question, or propose an action and return its `action_id`."""
     try:
-        result = run_agent(
-            user_query=request.user_query,
-            project_name=request.project_name,
-            approved=request.approved,
-        )
-
-        if result is None:
-            raise HTTPException(
-                status_code=500,
-                detail="Agent returned no result.",
-            )
-
-        return result
-
-    except HTTPException:
-        raise
-
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc),
-        )
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Agent error: {str(exc)}",
-        )
+        return run_agent(request.user_query, request.project_name)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-# =========================================================
-# BACKWARD COMPATIBILITY
-# =========================================================
-
-@app.post("/agent")
-def agent_endpoint(request: AgentRequest):
-    """
-    Backward-compatible endpoint.
-
-    This allows older frontend code that still calls
-    /agent to continue working.
-    """
-
+@app.post("/actions/{action_id}", response_model=AgentResponse)
+def decide(action_id: str, decision: ActionDecision):
+    """Approve or reject a proposed action. Works once per action."""
     try:
-        result = run_agent(
-            user_query=request.user_query,
-            project_name=request.project_name,
-            approved=request.approved,
-        )
+        return resolve_action(action_id, decision.approved)
+    except NoPendingAction as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
-        if result is None:
-            raise HTTPException(
-                status_code=500,
-                detail="Agent returned no result.",
-            )
-
-        return result
-
-    except HTTPException:
-        raise
-
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc),
-        )
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Agent error: {str(exc)}",
-        )
-
-
-# =========================================================
-# SERVER ENTRY POINT
-# =========================================================
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(
-        "app.api.server:app",
-        host="127.0.0.1",
-        port=8000,
-        reload=False,
-    )
+    uvicorn.run(app, host="127.0.0.1", port=8000)

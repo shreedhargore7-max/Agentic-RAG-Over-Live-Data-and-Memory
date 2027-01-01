@@ -54,22 +54,16 @@ def get_collection():
 
 
 # ---------------------------------------------------------
-# STORE EMBEDDINGS
+# REPLACE DOCUMENTS
 # ---------------------------------------------------------
 
-def store_embeddings(
+def replace_documents(
     chunks: List[str],
     embeddings: np.ndarray,
-) -> int:
+) -> None:
     """
-    Store text chunks and their embeddings in ChromaDB.
-
-    Returns:
-        Number of chunks stored.
+    Store the chunks of a document, replacing everything stored before.
     """
-
-    if not chunks:
-        return 0
 
     if len(chunks) != len(embeddings):
         raise ValueError(
@@ -77,33 +71,14 @@ def store_embeddings(
             "number of embeddings."
         )
 
-    collection = get_collection()
+    get_collection()
+    get_chroma_client().delete_collection(COLLECTION_NAME)
 
-    ids = [
-        f"chunk_{index}"
-        for index in range(len(chunks))
-    ]
-
-    # Remove existing test chunks so that
-    # repeated ingestion does not create duplicates.
-    try:
-        collection.delete(
-            ids=ids
-        )
-    except Exception:
-        pass
-
-    collection.add(
-        ids=ids,
+    get_collection().add(
+        ids=[f"chunk_{index}" for index in range(len(chunks))],
         documents=chunks,
         embeddings=embeddings.tolist(),
     )
-
-    print(
-        f"Stored {len(chunks)} chunks in ChromaDB."
-    )
-
-    return len(chunks)
 
 
 # ---------------------------------------------------------
@@ -195,141 +170,3 @@ def collection_count() -> int:
     collection = get_collection()
 
     return collection.count()
-
-
-# ---------------------------------------------------------
-# TEST
-# ---------------------------------------------------------
-
-if __name__ == "__main__":
-
-    from app.pdf_loader import load_pdf
-    from app.chunking import split_text
-    from app.rag.embeddings import (
-        create_embeddings,
-        create_query_embedding,
-    )
-
-    print("=" * 60)
-    print("VECTORSTORE TEST")
-    print("=" * 60)
-
-    pdf_path = (
-        BASE_DIR
-        / "data"
-        / "sample.pdf"
-    )
-
-    try:
-
-        # ---------------------------------------------
-        # LOAD PDF
-        # ---------------------------------------------
-
-        text = load_pdf(
-            str(pdf_path)
-        )
-
-        # ---------------------------------------------
-        # CHUNK PDF
-        # ---------------------------------------------
-
-        chunks = split_text(
-            text,
-            chunk_size=500,
-            overlap=100,
-        )
-
-        print()
-        print(
-            f"Chunks created: {len(chunks)}"
-        )
-
-        # ---------------------------------------------
-        # CREATE EMBEDDINGS
-        # ---------------------------------------------
-
-        embeddings = create_embeddings(
-            chunks
-        )
-
-        print()
-        print(
-            f"Embedding shape: {embeddings.shape}"
-        )
-
-        # ---------------------------------------------
-        # STORE
-        # ---------------------------------------------
-
-        stored = store_embeddings(
-            chunks,
-            embeddings,
-        )
-
-        print()
-        print(
-            f"Chunks stored: {stored}"
-        )
-
-        # ---------------------------------------------
-        # SEARCH
-        # ---------------------------------------------
-
-        query = (
-            "What are the risks and blockers "
-            "in Project X?"
-        )
-
-        print()
-        print(
-            f"Query: {query}"
-        )
-
-        query_embedding = (
-            create_query_embedding(query)
-        )
-
-        results = search(
-            query_embedding,
-            top_k=3,
-        )
-
-        print()
-        print(
-            f"Retrieved results: {len(results)}"
-        )
-
-        for index, result in enumerate(
-            results,
-            start=1,
-        ):
-
-            print()
-            print(
-                f"RESULT {index}"
-            )
-
-            print(
-                f"ID: {result.get('id')}"
-            )
-
-            print(
-                f"Distance: {result.get('distance')}"
-            )
-
-            print(
-                f"Content:\n{result.get('content')}"
-            )
-
-        print()
-        print(
-            f"Collection count: "
-            f"{collection_count()}"
-        )
-
-    except Exception as exc:
-
-        print()
-        print("VECTORSTORE ERROR")
-        print(exc)

@@ -1,23 +1,18 @@
-import os
+from functools import lru_cache
 from typing import Dict, Any, List
 
-from dotenv import load_dotenv
 from notion_client import Client
 
+from app.config import is_demo_mode, require_env
+from app.tools.demo import demo_records
 
-load_dotenv()
-
-
-NOTION_TOKEN = os.getenv("NOTION_TOKEN")
-
-
-if not NOTION_TOKEN:
-    raise RuntimeError(
-        "NOTION_TOKEN is missing from the .env file."
-    )
+MAX_PAGES = 3
+MAX_PAGE_CHARACTERS = 4000
 
 
-notion = Client(auth=NOTION_TOKEN)
+@lru_cache(maxsize=1)
+def get_client() -> Client:
+    return Client(auth=require_env("NOTION_TOKEN"))
 
 
 def search_notion(query: str) -> List[Dict[str, Any]]:
@@ -30,7 +25,7 @@ def search_notion(query: str) -> List[Dict[str, Any]]:
             "Notion search query cannot be empty."
         )
 
-    response = notion.search(
+    response = get_client().search(
         query=query.strip()
     )
 
@@ -105,7 +100,7 @@ def get_page_blocks(
 
     blocks = []
 
-    response = notion.blocks.children.list(
+    response = get_client().blocks.children.list(
         block_id=page_id
     )
 
@@ -116,7 +111,7 @@ def get_page_blocks(
     # Handle pagination.
     while response.get("has_more"):
 
-        response = notion.blocks.children.list(
+        response = get_client().blocks.children.list(
             block_id=page_id,
             start_cursor=response.get(
                 "next_cursor"
@@ -197,6 +192,13 @@ def get_project_from_notion(
             "Project name cannot be empty."
         )
 
+    if is_demo_mode():
+        return {
+            "found": True,
+            "project_name": project_name,
+            "results": demo_records("notion"),
+        }
+
     search_results = search_notion(
         project_name
     )
@@ -210,7 +212,7 @@ def get_project_from_notion(
 
     projects = []
 
-    for result in search_results:
+    for result in search_results[:MAX_PAGES]:
 
         content = get_page_content(
             result["id"]
@@ -221,7 +223,7 @@ def get_project_from_notion(
                 "id": result["id"],
                 "title": result["title"],
                 "url": result["url"],
-                "content": content,
+                "content": content[:MAX_PAGE_CHARACTERS],
             }
         )
 
@@ -230,47 +232,3 @@ def get_project_from_notion(
         "project_name": project_name,
         "results": projects,
     }
-
-
-if __name__ == "__main__":
-
-    print("=" * 60)
-    print("NOTION TOOL TEST")
-    print("=" * 60)
-
-    project_name = "Project X"
-
-    print()
-    print(f"Searching Notion for: {project_name}")
-
-    result = get_project_from_notion(
-        project_name
-    )
-
-    print()
-    print(f"Found: {result['found']}")
-
-    if result["found"]:
-
-        for project in result["results"]:
-
-            print()
-            print(
-                f"Title: {project['title']}"
-            )
-
-            print(
-                f"URL: {project['url']}"
-            )
-
-            print()
-            print("Content:")
-            print(
-                project["content"]
-            )
-
-    else:
-
-        print(
-            "Project was not found in Notion."
-        )

@@ -1,816 +1,144 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MCPPROJECT Agent</title>
-
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            max-width: 1000px;
-            margin: 0 auto;
-            padding: 30px;
-            background: #f5f7fb;
-            color: #1f2937;
-        }
-
-        h1 {
-            margin-bottom: 8px;
-        }
-
-        .subtitle {
-            color: #6b7280;
-            margin-bottom: 24px;
-        }
-
-        .card {
-            background: white;
-            border: 1px solid #e5e7eb;
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 18px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-        }
-
-        textarea {
-            width: 100%;
-            min-height: 120px;
-            box-sizing: border-box;
-            padding: 12px;
-            border: 1px solid #d1d5db;
-            border-radius: 8px;
-            font-size: 15px;
-            resize: vertical;
-        }
-
-        button {
-            border: 0;
-            border-radius: 8px;
-            padding: 11px 18px;
-            margin-top: 12px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 600;
-        }
-
-        #runButton {
-            background: #111827;
-            color: white;
-        }
-
-        #approveButton {
-            background: #16a34a;
-            color: white;
-            margin-right: 8px;
-        }
-
-        #cancelButton {
-            background: #e5e7eb;
-            color: #111827;
-        }
-
-        button:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
-
-        pre {
-            white-space: pre-wrap;
-            word-break: break-word;
-            background: #111827;
-            color: #f9fafb;
-            padding: 15px;
-            border-radius: 8px;
-            overflow-x: auto;
-        }
-
-        #approvalCard {
-            border-left: 5px solid #f59e0b;
-        }
-
-        #error {
-            background: #fee2e2;
-            color: #991b1b;
-            padding: 12px;
-            border-radius: 8px;
-            margin-bottom: 18px;
-        }
-
-        #loading {
-            color: #6b7280;
-            margin-top: 12px;
-        }
-
-        .hidden {
-            display: none;
-        }
-
-        .label {
-            font-weight: 700;
-            margin-bottom: 6px;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Assistant</title>
+<style>
+  :root { --ink: #1f2937; --muted: #5b6472; --line: #dfe3ea; --accent: #1d4ed8; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Arial, sans-serif; max-width: 820px; margin: 0 auto;
+         padding: 32px 16px; background: #f5f7fb; color: var(--ink); line-height: 1.5; }
+  h1 { margin: 0; font-size: 28px; }
+  h2 { margin: 0 0 8px; font-size: 18px; }
+  .subtitle { color: var(--muted); margin: 4px 0 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px;
+          padding: 18px; margin-bottom: 16px; }
+  label { font-weight: 600; display: block; margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 76px; padding: 10px; border: 1px solid #b8c0cc;
+             border-radius: 8px; font: inherit; resize: vertical; }
+  button { border: 1px solid transparent; border-radius: 8px; padding: 10px 16px;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  .primary { background: var(--accent); color: #fff; }
+  .plain { background: #fff; color: var(--ink); border-color: #b8c0cc; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .example { font-weight: 400; font-size: 14px; padding: 6px 10px; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note { background: #eaf1ff; border-radius: 8px; padding: 8px 12px; margin-bottom: 16px; }
+  .problem { background: #fdecec; color: #8c1d1d; border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+</style>
 </head>
-
 <body>
-
-    <h1>MCPPROJECT Agent</h1>
-
-    <div class="subtitle">
-        Ask the agent to analyze information or perform an approved action.
-    </div>
-
-    <!-- ERROR -->
-    <div id="error" class="hidden"></div>
-
-    <!-- REQUEST -->
-    <div class="card">
-
-        <div class="label">
-            Your request
-        </div>
-
-        <textarea
-            id="queryInput"
-            placeholder="Example: Update Jira issue KAN-10 status to Done">
-        </textarea>
-
-        <button
-            id="runButton"
-            onclick="runAgent()">
-            Run Agent
-        </button>
-
-        <div id="loading" class="hidden">
-            Processing...
-        </div>
-
-    </div>
-
-
-    <!-- APPROVAL -->
-    <div
-        id="approvalCard"
-        class="card hidden">
-
-        <h2>
-            Approval Required
-        </h2>
-
-        <p id="approvalMessage">
-            This action requires your explicit approval before execution.
-        </p>
-
-        <pre id="approvalDetails"></pre>
-
-        <button
-            id="approveButton"
-            onclick="approveAction()">
-            Approve Action
-        </button>
-
-        <button
-            id="cancelButton"
-            onclick="cancelAction()">
-            Cancel
-        </button>
-
-    </div>
-
-
-    <!-- AGENT DETAILS -->
-    <div
-        id="detailsCard"
-        class="card hidden">
-
-        <h2>
-            Agent Details
-        </h2>
-
-        <pre id="details"></pre>
-
-    </div>
-
-
-    <!-- ACTION RESULT -->
-    <div
-        id="actionResultCard"
-        class="card hidden">
-
-        <h2>
-            Action Result
-        </h2>
-
-        <pre id="actionResult"></pre>
-
-    </div>
-
-
-    <!-- NORMAL AGENT RESPONSE -->
-    <div
-        id="resultCard"
-        class="card hidden">
-
-        <h2>
-            Agent Response
-        </h2>
-
-        <pre id="result"></pre>
-
-    </div>
-
-
-    <script>
-
-        const API_URL = "http://127.0.0.1:8000/run";
-
-        let currentQuery = "";
-        let currentResult = null;
-
-
-        // =====================================================
-        // HELPER FUNCTIONS
-        // =====================================================
-
-        function show(element) {
-            element.classList.remove("hidden");
-        }
-
-
-        function hide(element) {
-            element.classList.add("hidden");
-        }
-
-
-        function clearError() {
-
-            const error =
-                document.getElementById("error");
-
-            hide(error);
-
-            error.textContent = "";
-        }
-
-
-        function showError(message) {
-
-            const error =
-                document.getElementById("error");
-
-            error.textContent = message;
-
-            show(error);
-        }
-
-
-        function setLoading(value) {
-
-            const loading =
-                document.getElementById("loading");
-
-            const runButton =
-                document.getElementById("runButton");
-
-
-            if (value) {
-
-                show(loading);
-
-                runButton.disabled = true;
-
-            } else {
-
-                hide(loading);
-
-                runButton.disabled = false;
-
-            }
-        }
-
-
-        // =====================================================
-        // RUN AGENT
-        // =====================================================
-
-        async function runAgent() {
-
-            clearError();
-
-
-            const queryInput =
-                document.getElementById("queryInput");
-
-
-            const query =
-                queryInput.value.trim();
-
-
-            if (!query) {
-
-                showError(
-                    "Please enter a request."
-                );
-
-                return;
-            }
-
-
-            currentQuery = query;
-
-            currentResult = null;
-
-
-            hide(
-                document.getElementById(
-                    "approvalCard"
-                )
-            );
-
-
-            hide(
-                document.getElementById(
-                    "detailsCard"
-                )
-            );
-
-
-            hide(
-                document.getElementById(
-                    "actionResultCard"
-                )
-            );
-
-
-            hide(
-                document.getElementById(
-                    "resultCard"
-                )
-            );
-
-
-            setLoading(true);
-
-
-            try {
-
-                const response =
-                    await fetch(
-                        API_URL,
-                        {
-                            method: "POST",
-
-                            headers: {
-                                "Content-Type":
-                                    "application/json",
-
-                                "Accept":
-                                    "application/json"
-                            },
-
-                            body: JSON.stringify({
-                                user_query: query,
-
-                                approved: false
-                            })
-                        }
-                    );
-
-
-                if (!response.ok) {
-
-                    const text =
-                        await response.text();
-
-                    throw new Error(
-                        `Request failed: ${response.status} ${text}`
-                    );
-                }
-
-
-                const data =
-                    await response.json();
-
-
-                console.log(
-                    "Agent response:",
-                    data
-                );
-
-
-                currentResult = data;
-
-
-                displayAgentResponse(data);
-
-
-                if (
-                    data.requires_approval === true
-                    ||
-                    data.status ===
-                        "approval_required"
-                ) {
-
-                    displayApproval(data);
-
-                }
-
-            }
-
-            catch (error) {
-
-                console.error(error);
-
-                showError(
-                    error.message
-                );
-
-            }
-
-            finally {
-
-                setLoading(false);
-
-            }
-        }
-
-
-        // =====================================================
-        // DISPLAY AGENT RESPONSE
-        // =====================================================
-
-        function displayAgentResponse(data) {
-
-            const detailsCard =
-                document.getElementById(
-                    "detailsCard"
-                );
-
-
-            const details =
-                document.getElementById(
-                    "details"
-                );
-
-
-            const resultCard =
-                document.getElementById(
-                    "resultCard"
-                );
-
-
-            const result =
-                document.getElementById(
-                    "result"
-                );
-
-
-            details.textContent =
-                JSON.stringify(
-                    {
-                        requires_approval:
-                            data.requires_approval,
-
-                        approved:
-                            data.approved,
-
-                        requested_action:
-                            data.requested_action,
-
-                        action_result:
-                            data.action_result
-                    },
-                    null,
-                    2
-                );
-
-
-            show(detailsCard);
-
-
-            if (
-                data.action_result
-                &&
-                data.action_result.status !==
-                    "approval_required"
-            ) {
-
-                displayActionResult(
-                    data.action_result
-                );
-
-            }
-
-
-            if (data.answer) {
-
-                result.textContent =
-                    data.answer;
-
-                show(resultCard);
-
-            }
-
-        }
-
-
-        // =====================================================
-        // DISPLAY APPROVAL
-        // =====================================================
-
-        function displayApproval(data) {
-
-            const approvalCard =
-                document.getElementById(
-                    "approvalCard"
-                );
-
-
-            const approvalMessage =
-                document.getElementById(
-                    "approvalMessage"
-                );
-
-
-            const approvalDetails =
-                document.getElementById(
-                    "approvalDetails"
-                );
-
-
-            const action =
-                data.requested_action || {};
-
-
-            approvalMessage.textContent =
-                "The agent wants to perform an external action. Review it and approve before execution.";
-
-
-            approvalDetails.textContent =
-                JSON.stringify(
-                    action,
-                    null,
-                    2
-                );
-
-
-            show(approvalCard);
-
-        }
-
-
-        // =====================================================
-        // APPROVE ACTION
-        // =====================================================
-
-        async function approveAction() {
-
-            clearError();
-
-
-            if (!currentQuery) {
-
-                showError(
-                    "There is no pending action to approve."
-                );
-
-                return;
-            }
-
-
-            const approvalCard =
-                document.getElementById(
-                    "approvalCard"
-                );
-
-
-            const approveButton =
-                document.getElementById(
-                    "approveButton"
-                );
-
-
-            const cancelButton =
-                document.getElementById(
-                    "cancelButton"
-                );
-
-
-            const loading =
-                document.getElementById(
-                    "loading"
-                );
-
-
-            approveButton.disabled = true;
-
-            cancelButton.disabled = true;
-
-            approveButton.textContent =
-                "Executing...";
-
-
-            show(loading);
-
-
-            try {
-
-                const response =
-                    await fetch(
-                        API_URL,
-                        {
-                            method: "POST",
-
-                            headers: {
-                                "Content-Type":
-                                    "application/json",
-
-                                "Accept":
-                                    "application/json"
-                            },
-
-                            body: JSON.stringify({
-
-                                user_query:
-                                    currentQuery,
-
-                                approved:
-                                    true
-
-                            })
-                        }
-                    );
-
-
-                if (!response.ok) {
-
-                    const text =
-                        await response.text();
-
-                    throw new Error(
-                        `Approval request failed: ${response.status} ${text}`
-                    );
-                }
-
-
-                const result =
-                    await response.json();
-
-
-                console.log(
-                    "Approved action result:",
-                    result
-                );
-
-
-                currentResult = result;
-
-
-                hide(approvalCard);
-
-
-                displayAgentResponse(
-                    result
-                );
-
-
-                if (
-                    result.action_result
-                ) {
-
-                    displayActionResult(
-                        result.action_result
-                    );
-
-                }
-
-            }
-
-            catch (error) {
-
-                console.error(
-                    "Approval error:",
-                    error
-                );
-
-
-                showError(
-                    "The approved action could not be executed. "
-                    + error.message
-                );
-
-            }
-
-            finally {
-
-                hide(loading);
-
-                approveButton.disabled =
-                    false;
-
-                cancelButton.disabled =
-                    false;
-
-                approveButton.textContent =
-                    "Approve Action";
-
-            }
-        }
-
-
-        // =====================================================
-        // CANCEL ACTION
-        // =====================================================
-
-        function cancelAction() {
-
-            const approvalCard =
-                document.getElementById(
-                    "approvalCard"
-                );
-
-
-            hide(approvalCard);
-
-
-            currentResult = null;
-
-
-            document.getElementById(
-                "approvalDetails"
-            ).textContent = "";
-
-        }
-
-
-        // =====================================================
-        // DISPLAY ACTION RESULT
-        // =====================================================
-
-        function displayActionResult(
-            actionResult
-        ) {
-
-            const card =
-                document.getElementById(
-                    "actionResultCard"
-                );
-
-
-            const element =
-                document.getElementById(
-                    "actionResult"
-                );
-
-
-            element.textContent =
-                typeof actionResult === "object"
-
-                    ? JSON.stringify(
-                        actionResult,
-                        null,
-                        2
-                    )
-
-                    : String(
-                        actionResult
-                    );
-
-
-            show(card);
-
-        }
-
-
-        // =====================================================
-        // CTRL + ENTER
-        // =====================================================
-
-        document
-            .getElementById("queryInput")
-            .addEventListener(
-                "keydown",
-                function(event) {
-
-                    if (
-                        event.key === "Enter"
-                        &&
-                        (
-                            event.ctrlKey
-                            ||
-                            event.metaKey
-                        )
-                    ) {
-
-                        runAgent();
-
-                    }
-
-                }
-            );
-
-    </script>
-
+<h1>Project Assistant</h1>
+<p class="subtitle">Answers from Jira, Gmail, Notion and project documents, with sources.</p>
+<p id="demo" class="note" hidden>Demo mode: using sample data. Nothing is sent.</p>
+
+<form id="form" class="card">
+  <label for="query">Ask a question or request an action</label>
+  <textarea id="query" required maxlength="4000"></textarea>
+  <div class="row"><button id="send" class="primary">Ask</button></div>
+  <div class="row" id="examples">
+    <button type="button" class="plain example">What are the blockers in Project X?</button>
+    <button type="button" class="plain example">What are the deadlines?</button>
+    <button type="button" class="plain example">Create a Jira task to add password reset</button>
+  </div>
+</form>
+
+<section id="result" class="card" aria-live="polite" hidden>
+  <h2 id="asked"></h2>
+  <div id="answer" class="text"></div>
+  <div id="problems"></div>
+  <div id="approval" class="row" hidden>
+    <button id="approve" class="primary">Approve</button>
+    <button id="reject" class="plain">Reject</button>
+  </div>
+</section>
+
+<section id="details" class="card" hidden>
+  <h2>How this was answered</h2>
+  <dl id="facts"></dl>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let actionId = null;
+
+async function call(path, body) {
+  const response = await fetch(path, body && {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The request was not accepted.");
+  return data;
+}
+
+function addFact(name, value) {
+  const term = document.createElement("dt"), text = document.createElement("dd");
+  term.textContent = name; text.textContent = value;
+  $("facts").append(term, text);
+}
+
+// textContent everywhere: answers contain text from emails and must not run as HTML.
+function show(data) {
+  actionId = data.action_id || null;
+  $("answer").textContent = data.answer;
+  $("approval").hidden = !actionId;
+  $("problems").replaceChildren(...(data.source_errors || []).map(problem => {
+    const line = document.createElement("div");
+    line.className = "problem text";
+    line.textContent = "Could not read " + problem;
+    return line;
+  }));
+  const answered = (data.redacted_evidence || []).length > 0;
+  $("details").hidden = !answered;
+  $("facts").replaceChildren();
+  if (answered) {
+    addFact("Sources read", data.required_sources.join(", "));
+    addFact("Questions", data.sub_questions.join(" "));
+    addFact("Cited", data.citations.map(item => item.citation).join(", ") || "nothing");
+    addFact("Checks", data.citation_validation_passed && data.output_validation_passed
+      ? "Citations and claims passed" : data.validation_errors.join(" "));
+    addFact("Written by", data.used_fallback ? "Evidence list (AI model not used)" : "AI model");
+  }
+}
+
+async function run(path, body) {
+  const buttons = [$("send"), $("approve"), $("reject")];
+  buttons.forEach(button => button.disabled = true);
+  $("result").hidden = false;
+  $("details").hidden = true;
+  $("approval").hidden = true;
+  $("problems").replaceChildren();
+  $("answer").textContent = "Working...";
+  try { show(await call(path, body)); }
+  catch (error) { $("answer").textContent = "Something went wrong: " + error.message; }
+  finally { buttons.forEach(button => button.disabled = false); }
+}
+
+$("form").addEventListener("submit", event => {
+  event.preventDefault();
+  const query = $("query").value.trim();
+  if (!query) return;
+  $("asked").textContent = query;
+  run("/run", { user_query: query });
+});
+$("query").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("form").requestSubmit(); }
+});
+$("examples").addEventListener("click", event => {
+  if (event.target.tagName !== "BUTTON") return;
+  $("query").value = event.target.textContent;
+  $("form").requestSubmit();
+});
+$("approve").addEventListener("click", () => run("/actions/" + actionId, { approved: true }));
+$("reject").addEventListener("click", () => run("/actions/" + actionId, { approved: false }));
+call("/health").then(data => { $("demo").hidden = !data.demo_mode; }).catch(() => {});
+</script>
 </body>
 </html>

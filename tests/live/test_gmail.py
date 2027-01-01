@@ -1,8 +1,14 @@
+"""Needs a configured .env. Only reads, never writes."""
+
+import pytest
+
 from app.tools.gmail import (
     get_gmail_service,
     search_gmail,
     search_project_emails,
 )
+
+pytestmark = pytest.mark.live
 
 
 def test_gmail_connection():

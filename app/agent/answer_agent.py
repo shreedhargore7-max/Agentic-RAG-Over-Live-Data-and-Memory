@@ -2,12 +2,32 @@ from typing import Dict, Any, List
 
 from app.agent.llm import ask_llm
 
+NOT_FOUND = "Not found in the retrieved evidence."
+
 
 # =========================================================
 # CITATION ID BUILDER
 # =========================================================
 
-def _build_citation_id(
+def build_citation_id(
+    source: str,
+    item: Dict[str, Any],
+    index: int,
+) -> str:
+    """
+    The label used to cite a piece of evidence, such as "JIRA: KAN-10".
+
+    Square brackets are replaced because citations are written inside them,
+    and email subjects such as "[Jira] KAN-1 updated" are common.
+    """
+
+    label = _citation_id(source, item, index)
+    return " ".join(
+        label.replace("[", "(").replace("]", ")").split()
+    )
+
+
+def _citation_id(
     source: str,
     item: Dict[str, Any],
     index: int,
@@ -146,7 +166,7 @@ def build_evidence_text(
             )
         ).lower()
 
-        citation_id = _build_citation_id(
+        citation_id = build_citation_id(
             source=source,
             item=item,
             index=index,
@@ -253,7 +273,7 @@ def _fallback_answer(
         else:
             record = item
 
-        citation = _build_citation_id(
+        citation = build_citation_id(
             source=source,
             item=item,
             index=index,
@@ -684,7 +704,7 @@ def _fallback_answer(
             entry,
         )
 
-        citation = _build_citation_id(
+        citation = build_citation_id(
             source=entry.get(
                 "source",
                 "unknown",
@@ -730,17 +750,10 @@ def generate_answer(
     evidence: List[Dict[str, Any]],
 ) -> str:
     """
-    Generate a grounded answer using ONLY retrieved evidence.
+    Ask the LLM for an answer based ONLY on the evidence.
 
-    The LLM is preferred. If the LLM is unavailable,
-    for example because OpenRouter credits are insufficient,
-    a deterministic evidence-based fallback is used.
+    Raises when the model is unavailable.
     """
-
-    if not user_query or not user_query.strip():
-        raise ValueError(
-            "User query cannot be empty."
-        )
 
     evidence_text = build_evidence_text(
         evidence
@@ -874,177 +887,74 @@ FINAL ANSWER REQUIREMENTS
 - Return ONLY the final answer.
 """
 
-    # =====================================================
-    # TRY LLM FIRST
-    # =====================================================
+    answer = ask_llm(prompt)
 
-    try:
+    if not answer:
+        raise RuntimeError("The model returned an empty answer.")
 
-        answer = ask_llm(prompt)
+    return answer
 
-        if answer and answer.strip():
-            return answer.strip()
 
-    except Exception:
-        # The fallback below handles provider failures,
-        # including OpenRouter credit errors.
-        pass
+def _no_evidence_answer(
+    source_errors: List[str],
+) -> str:
 
-    # =====================================================
-    # DETERMINISTIC FALLBACK
-    # =====================================================
-
-    return _fallback_answer(
-        user_query=user_query,
-        evidence=evidence,
-    )
+    if source_errors:
+        return (
+            "I could not answer this because these sources could not be read:\n- "
+            + "\n- ".join(source_errors)
+        )
+    return NOT_FOUND
 
 
 # =========================================================
-# LANGGRAPH ANSWER AGENT NODE
+# LANGGRAPH NODES
 # =========================================================
 
 def answer_agent(
     state: Dict[str, Any]
 ) -> Dict[str, Any]:
     """
-    Answer Agent node for the LangGraph workflow.
+    Answer from the REDACTED evidence.
 
-    The Answer Agent uses REDACTED evidence only.
+    `used_fallback` records whether the text came from the model or from the
+    deterministic fallback.
     """
 
-    user_query = state.get(
-        "user_query",
-        "",
-    )
+    evidence = state.get("redacted_evidence", [])
 
-    evidence = state.get(
-        "redacted_evidence",
-        [],
-    )
-
-    # Some direct tests may provide "evidence"
-    # instead of "redacted_evidence".
     if not evidence:
-        evidence = state.get(
-            "evidence",
-            [],
-        )
+        return {
+            **state,
+            "answer": _no_evidence_answer(state.get("source_errors", [])),
+            "used_fallback": True,
+        }
 
     try:
-
-        answer = generate_answer(
-            user_query=user_query,
-            evidence=evidence,
-        )
-
         return {
             **state,
-            "answer": answer,
-            "error": None,
+            "answer": generate_answer(state.get("user_query", ""), evidence),
+            "used_fallback": False,
         }
-
-    except Exception as exc:
-
-        # Last-resort fallback so the Answer Agent
-        # always returns a usable answer when evidence exists.
-        fallback = _fallback_answer(
-            user_query=user_query,
-            evidence=evidence,
-        )
-
-        return {
-            **state,
-            "answer": fallback,
-            "error": (
-                f"Answer generation fallback used: {exc}"
-            ),
-        }
+    except Exception as error:
+        print(f"[ANSWER] Model unavailable, using the fallback: {error}")
+        return fallback_answer_agent(state)
 
 
-# =========================================================
-# LOCAL TEST
-# =========================================================
+def fallback_answer_agent(
+    state: Dict[str, Any]
+) -> Dict[str, Any]:
+    """
+    Answer without the model: list the evidence that matches the question.
 
-def main():
+    Used when the model is down, and when its answer failed validation.
+    """
 
-    print("=" * 70)
-    print("ANSWER AGENT TEST")
-    print("=" * 70)
-
-    sample_evidence = [
-
-        {
-            "source": "rag",
-            "content": {
-                "id": "chunk_2",
-                "content": (
-                    "The primary technical risk identified "
-                    "for the initial development phase is "
-                    "the database connection task. "
-                    "No confirmed production blocker or "
-                    "critical incident is documented here."
-                ),
-            },
-        },
-
-        {
-            "source": "jira",
-            "content": {
-                "issue_key": "KAN-2",
-                "summary": "Fix database connection",
-                "status": "To Do",
-                "priority": "Medium",
-            },
-        },
-
-        {
-            "source": "gmail",
-            "content": {
-                "subject": "Project X Update",
-                "body": (
-                    "The database issue is being investigated."
-                ),
-            },
-        },
-
-        {
-            "source": "notion",
-            "content": {
-                "title": "Project X",
-                "body": (
-                    "Project goals and risks."
-                ),
-            },
-        },
-
-    ]
-
-    query = (
-        "What are the risks, blockers, "
-        "and important updates in Project X?"
-    )
-
-    print()
-    print("Generating answer...")
-    print()
-
-    answer = generate_answer(
-        user_query=query,
-        evidence=sample_evidence,
-    )
-
-    print("=" * 70)
-    print("ANSWER")
-    print("=" * 70)
-
-    print()
-    print(answer)
-
-
-# =========================================================
-# ENTRY POINT
-# =========================================================
-
-if __name__ == "__main__":
-    main()
+    return {
+        **state,
+        "answer": _fallback_answer(
+            user_query=state.get("user_query", ""),
+            evidence=state.get("redacted_evidence", []),
+        ),
+        "used_fallback": True,
+    }

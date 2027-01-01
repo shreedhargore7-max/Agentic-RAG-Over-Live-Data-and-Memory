@@ -1,7 +1,13 @@
+"""Needs a configured .env. Only reads, never writes."""
+
+import pytest
+
 from app.tools.notion import (
     search_notion,
     get_project_from_notion,
 )
+
+pytestmark = pytest.mark.live
 
 
 def test_notion_search():

@@ -1,0 +1,15 @@
+{
+  "jira": [
+    {"key": "KAN-1", "summary": "Build login page", "status": "In Progress", "priority": "High", "assignee": "Asha", "due_date": "2026-09-18"},
+    {"key": "KAN-2", "summary": "Fix database connection", "status": "Blocked", "priority": "High", "assignee": "Ravi", "due_date": "2026-09-15"},
+    {"key": "KAN-3", "summary": "Prepare project documentation", "status": "To Do", "priority": "Medium", "assignee": null, "due_date": null},
+    {"key": "KAN-4", "summary": "Design initial application structure", "status": "Done", "priority": "Medium", "assignee": "Asha", "due_date": "2026-09-05"}
+  ],
+  "gmail": [
+    {"message_id": "demo-1", "subject": "Project X: database access", "from": "Ravi <ravi@example.com>", "date": "Thu, 10 Sep 2026 10:15:00 +0530", "body": "KAN-2 is blocked. We are waiting for the hosting team to open the database port. Call me on +91 98765 43210 if it is urgent."},
+    {"message_id": "demo-2", "subject": "Project X: demo moved", "from": "Meera <meera@example.com>", "date": "Fri, 11 Sep 2026 16:40:00 +0530", "body": "The client demo has moved from 22 September to 25 September 2026."}
+  ],
+  "notion": [
+    {"id": "demo-page-1", "title": "Project X plan", "url": "https://example.com/project-x", "content": "Goal: deliver a working web application with login and a reliable database connection.\nMilestone: first client demo on 25 September 2026.\nRisk: database access depends on the hosting team."}
+  ]
+}
