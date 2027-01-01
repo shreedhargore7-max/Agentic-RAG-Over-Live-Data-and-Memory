@@ -1,45 +1,14 @@
-import os
 from typing import Any, Dict, List
 
 import requests
-from dotenv import load_dotenv
 
-
-load_dotenv()
-
-
-# =========================================================
-# JIRA CONFIGURATION
-# =========================================================
-
-JIRA_URL = os.getenv("JIRA_URL")
-JIRA_EMAIL = os.getenv("JIRA_EMAIL")
-JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN")
-
-
-# =========================================================
-# CONFIG VALIDATION
-# =========================================================
-
-def validate_config() -> None:
-    """Validate Jira configuration."""
-
-    missing = []
-
-    if not JIRA_URL:
-        missing.append("JIRA_URL")
-
-    if not JIRA_EMAIL:
-        missing.append("JIRA_EMAIL")
-
-    if not JIRA_API_TOKEN:
-        missing.append("JIRA_API_TOKEN")
-
-    if missing:
-        raise RuntimeError(
-            "Missing Jira configuration: "
-            + ", ".join(missing)
-        )
+from app.config import is_demo_mode, require_env
+from app.tools.demo import (
+    DEMO_TRANSITIONS,
+    demo_issue_key,
+    demo_records,
+    simulated,
+)
 
 
 # =========================================================
@@ -55,14 +24,15 @@ def jira_request(
     Make an authenticated Jira API request.
     """
 
-    validate_config()
-
-    url = f"{JIRA_URL.rstrip('/')}{endpoint}"
+    url = f"{require_env('JIRA_URL').rstrip('/')}{endpoint}"
 
     response = requests.request(
         method=method,
         url=url,
-        auth=(JIRA_EMAIL, JIRA_API_TOKEN),
+        auth=(
+            require_env("JIRA_EMAIL"),
+            require_env("JIRA_API_TOKEN"),
+        ),
         headers={
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -120,6 +90,9 @@ def get_project_issues(
         raise ValueError(
             "Project key cannot be empty."
         )
+
+    if is_demo_mode():
+        return demo_records("jira")[:max_results]
 
     jql = (
         f"project = {project_key} "
@@ -478,7 +451,9 @@ def transition_issue(
 
 
 # =========================================================
-# ACTION AGENT COMPATIBILITY FUNCTIONS
+# WRITES USED BY THE ACTION AGENT
+#
+# The action agent calls these only after the user approved the exact action.
 # =========================================================
 
 def create_jira_issue(
@@ -487,169 +462,60 @@ def create_jira_issue(
     description: str,
     issue_type: str = "Task",
 ) -> Dict[str, Any]:
-    """
-    Wrapper used by the Action Agent.
 
-    Performs a real Jira issue creation.
-    Approval must be handled by the Action Agent
-    before this function is called.
-    """
+    if is_demo_mode():
+        return simulated(
+            f'this would create "{summary}".', issue_key=demo_issue_key()
+        )
 
-    return create_issue(
-        project_key=project_key,
-        summary=summary,
-        description=description,
-        issue_type=issue_type,
-    )
+    key = create_issue(project_key, summary, description, issue_type).get("key")
+    return {
+        "success": True,
+        "status": "created",
+        "issue_key": key,
+        "message": f"Created {key}: {summary}",
+    }
 
 
 def update_jira_issue(
     issue_key: str,
     fields: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """
-    Wrapper used by the Action Agent.
 
-    Performs a real Jira issue update.
-    Approval must be handled by the Action Agent
-    before this function is called.
-    """
+    if is_demo_mode():
+        return simulated(f"this would update {issue_key}.")
 
-    return update_issue(
-        issue_key=issue_key,
-        fields=fields,
-    )
+    update_issue(issue_key, fields)
+    return {
+        "success": True,
+        "status": "updated",
+        "issue_key": issue_key,
+        "message": f"Updated {issue_key}.",
+    }
 
 
 def get_jira_issue_transitions(
     issue_key: str
 ) -> List[Dict[str, Any]]:
-    """
-    Wrapper used by the Action Agent.
 
-    Returns available Jira workflow transitions.
-    """
+    if is_demo_mode():
+        return DEMO_TRANSITIONS
 
-    return get_issue_transitions(
-        issue_key
-    )
+    return get_issue_transitions(issue_key)
 
 
 def transition_jira_issue(
     issue_key: str,
     transition_id: str
 ) -> Dict[str, Any]:
-    """
-    Wrapper used by the Action Agent.
 
-    Performs a real Jira status transition.
-    Approval must be handled by the Action Agent
-    before this function is called.
-    """
+    if is_demo_mode():
+        return simulated(f"this would move {issue_key}.")
 
-    return transition_issue(
-        issue_key=issue_key,
-        transition_id=transition_id,
-    )
-
-
-# =========================================================
-# DIRECT TEST
-# =========================================================
-
-if __name__ == "__main__":
-
-    print("=" * 60)
-    print("JIRA TOOL TEST")
-    print("=" * 60)
-
-    project_key = "KAN"
-
-    # -----------------------------------------------------
-    # CONNECTION TEST
-    # -----------------------------------------------------
-
-    print()
-    print(
-        f"Connecting to Jira project: {project_key}"
-    )
-
-    project = get_project(
-        project_key
-    )
-
-    print()
-    print(
-        "JIRA CONNECTION SUCCESSFUL"
-    )
-
-    print(
-        f"Project name: {project.get('name')}"
-    )
-
-    print(
-        f"Project key: {project.get('key')}"
-    )
-
-    # -----------------------------------------------------
-    # ISSUE RETRIEVAL TEST
-    # -----------------------------------------------------
-
-    print()
-    print(
-        "Retrieving issues..."
-    )
-
-    issues = get_project_issues(
-        project_key
-    )
-
-    print(
-        f"Retrieved {len(issues)} issues."
-    )
-
-    for issue in issues:
-
-        print()
-
-        print(
-            f"{issue['key']} - "
-            f"{issue['summary']}"
-        )
-
-        print(
-            f"Status: {issue['status']}"
-        )
-
-        print(
-            f"Priority: {issue['priority']}"
-        )
-
-        print(
-            f"Due date: {issue['due_date']}"
-        )
-
-    # -----------------------------------------------------
-    # WRITE OPERATIONS ARE NOT EXECUTED HERE
-    # -----------------------------------------------------
-
-    print()
-
-    print(
-        "CREATE/UPDATE/TRANSITION TEST:"
-    )
-
-    print(
-        "Skipped intentionally."
-    )
-
-    print(
-        "Real Jira write operations require "
-        "explicit approval through the Action Agent."
-    )
-
-    print()
-
-    print("=" * 60)
-    print("JIRA TOOL TEST COMPLETE")
-    print("=" * 60)
+    transition_issue(issue_key, transition_id)
+    return {
+        "success": True,
+        "status": "updated",
+        "issue_key": issue_key,
+        "message": f"Moved {issue_key} to its new status.",
+    }

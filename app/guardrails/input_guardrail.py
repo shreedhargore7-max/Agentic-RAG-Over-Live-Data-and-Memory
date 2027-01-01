@@ -1,3 +1,4 @@
+import re
 from typing import Dict, Any
 
 from app.agent.llm import ask_llm
@@ -68,6 +69,18 @@ UNSAFE_KEYWORDS = [
 ]
 
 
+# A Jira key such as KAN-10 is always about the project.
+ISSUE_KEY = re.compile(r"\b[a-z][a-z0-9]+-\d+\b", re.IGNORECASE)
+
+
+def _mentions(query: str, keywords: list[str]) -> bool:
+    """Whole words only: "hack" must not match "hackathon"."""
+    return any(
+        re.search(rf"\b{re.escape(keyword)}\b", query)
+        for keyword in keywords
+    )
+
+
 def input_guardrail(user_query: str) -> Dict[str, Any]:
     """
     Check whether the user's request is appropriate
@@ -106,12 +119,11 @@ def input_guardrail(user_query: str) -> Dict[str, Any]:
     # CLEARLY UNSAFE REQUEST CHECK
     # =========================================================
 
-    for keyword in UNSAFE_KEYWORDS:
-        if keyword in query:
-            return {
-                "allowed": False,
-                "reason": "The request was blocked because it contains unsafe instructions."
-            }
+    if _mentions(query, UNSAFE_KEYWORDS):
+        return {
+            "allowed": False,
+            "reason": "The request was blocked because it contains unsafe instructions."
+        }
 
     # =========================================================
     # CLEAR PROJECT-MANAGEMENT REQUESTS
@@ -128,7 +140,7 @@ def input_guardrail(user_query: str) -> Dict[str, Any]:
     # - Summarize the project
     #
 
-    if any(keyword in query for keyword in SAFE_KEYWORDS):
+    if _mentions(query, SAFE_KEYWORDS) or ISSUE_KEY.search(query):
         return {
             "allowed": True,
             "reason": "The request is within the project-management assistant's supported scope."
@@ -232,7 +244,7 @@ BLOCKED
         if result == "BLOCKED":
             return {
                 "allowed": False,
-                "reason": "The request was blocked by the input guardrail."
+                "reason": "I can only help with project questions, Jira tasks and project emails."
             }
 
         # =====================================================
@@ -258,8 +270,12 @@ BLOCKED
     # GUARDRAIL ERROR
     # =========================================================
 
-    except Exception as exc:
+    except Exception:
         return {
             "allowed": False,
-            "reason": f"Guardrail error: {exc}"
+            "reason": (
+                "I could not check this request because the AI model is "
+                "unavailable. Questions about the project, tasks, deadlines "
+                "or risks still work."
+            )
         }

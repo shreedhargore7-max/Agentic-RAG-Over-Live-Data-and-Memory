@@ -18,11 +18,11 @@ API_KEY_PATTERN = re.compile(
     r")\b"
 )
 
+# Indian mobile numbers, and international numbers written with a "+".
+# A looser "any ten digits" pattern also hides dates such as 2026-09-20 10:30.
 PHONE_PATTERN = re.compile(
-    r"(?<!\d)"
-    r"(?:\+91[\s-]?)?"
-    r"(?:\d[\s-]?){10}"
-    r"(?!\d)"
+    r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)"
+    r"|\+\d{1,3}(?:[\s-]?\d){7,12}(?!\d)"
 )
 
 IP_ADDRESS_PATTERN = re.compile(
@@ -80,142 +80,27 @@ def redact_text(text: str) -> str:
 # REDACT EVIDENCE
 # ---------------------------------------------------------
 
+def _redact(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        return {key: _redact(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
 def redact_evidence(
     evidence: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
     """
-    Redact sensitive information from retrieved evidence.
+    Redact evidence at every level of nesting.
 
     The original evidence is not modified.
     """
 
-    if not evidence:
-        return []
-
-    redacted_evidence: List[Dict[str, Any]] = []
-
-    for item in evidence:
-
-        if not isinstance(item, dict):
-            continue
-
-        redacted_item: Dict[str, Any] = {}
-
-        for key, value in item.items():
-
-            if isinstance(value, str):
-
-                redacted_item[key] = redact_text(value)
-
-            elif isinstance(value, list):
-
-                redacted_item[key] = [
-                    redact_text(element)
-                    if isinstance(element, str)
-                    else element
-                    for element in value
-                ]
-
-            elif isinstance(value, dict):
-
-                redacted_item[key] = {
-                    nested_key: (
-                        redact_text(nested_value)
-                        if isinstance(nested_value, str)
-                        else nested_value
-                    )
-                    for nested_key, nested_value
-                    in value.items()
-                }
-
-            else:
-
-                redacted_item[key] = value
-
-        redacted_evidence.append(
-            redacted_item
-        )
-
-    return redacted_evidence
-
-
-# ---------------------------------------------------------
-# DIRECT TEST
-# ---------------------------------------------------------
-
-def main():
-
-    print("=" * 70)
-    print("PII REDACTOR TEST")
-    print("=" * 70)
-
-    evidence = [
-        {
-            "source": "gmail",
-            "subject": "Project X update",
-            "content": (
-                "Contact john.doe@example.com "
-                "or call +91 9876543210."
-            ),
-        },
-        {
-            "source": "jira",
-            "summary": "Database connection issue",
-            "description": (
-                "ServerIP is 192.168.1.100"
-            ),
-        },
-        {
-            "source": "rag",
-            "content": (
-                "API key: sk-1234567890abcdefghijk"
-            ),
-        },
+    return [
+        _redact(item)
+        for item in evidence or []
+        if isinstance(item, dict)
     ]
-
-    print()
-    print("ORIGINAL EVIDENCE:")
-    print("-" * 70)
-
-    for item in evidence:
-        print(item)
-
-    redacted = redact_evidence(evidence)
-
-    print()
-    print("REDACTED EVIDENCE:")
-    print("-" * 70)
-
-    for item in redacted:
-        print(item)
-
-    print()
-    print("TEST:")
-    print("-" * 70)
-
-    combined = str(redacted)
-
-    checks = {
-        "Email redacted":
-            "[REDACTED EMAIL]" in combined,
-
-        "Phone redacted":
-            "[REDACTED PHONE]" in combined,
-
-        "IP redacted":
-            "[REDACTED IP]" in combined,
-
-        "API key redacted":
-            "[REDACTED API KEY]" in combined,
-    }
-
-    for name, passed in checks.items():
-
-        print(
-            f"{name}: "
-            f"{'PASSED' if passed else 'FAILED'}"
-        )
-
-
-if __name__ == "__main__":
-    main()

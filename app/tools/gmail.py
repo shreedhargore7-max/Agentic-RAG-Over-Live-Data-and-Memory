@@ -8,6 +8,9 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
+from app.config import is_demo_mode
+from app.tools.demo import demo_records, simulated
+
 
 # =========================================================
 # CONFIGURATION
@@ -73,7 +76,7 @@ def get_gmail_service():
 
             raise FileNotFoundError(
                 "credentials.json was not found. "
-                "Place credentials.json in the project root."
+                "See the Gmail setup in the README."
             )
 
         flow = InstalledAppFlow.from_client_secrets_file(
@@ -317,6 +320,9 @@ def search_project_emails(
 
         return []
 
+    if is_demo_mode():
+        return demo_records("gmail")[:max_results]
+
     return search_gmail(
         f'"{project_name}"',
         max_results=max_results
@@ -360,6 +366,9 @@ def send_email(
             "Email body cannot be None."
         )
 
+    if is_demo_mode():
+        return simulated(f"this would send the email to {to.strip()}.")
+
     service = get_gmail_service()
 
     message = EmailMessage()
@@ -390,99 +399,5 @@ def send_email(
         "message_id": response.get("id"),
         "to": to.strip(),
         "subject": subject.strip(),
-        "message": "Email sent successfully.",
+        "message": f"Email sent to {to.strip()}.",
     }
-
-
-# =========================================================
-# TEST
-# =========================================================
-
-def main():
-
-    print("=" * 60)
-    print("GMAIL TOOL TEST")
-    print("=" * 60)
-
-    print()
-    print("Connecting to Gmail...")
-
-    try:
-
-        service = get_gmail_service()
-
-        profile = service.users().getProfile(
-            userId="me"
-        ).execute()
-
-        print()
-        print("GMAIL CONNECTION SUCCESSFUL")
-
-        print(
-            f"Email: {profile.get('emailAddress')}"
-        )
-
-        # -------------------------------------------------
-        # SEARCH TEST
-        # -------------------------------------------------
-
-        print()
-        print("Searching recent emails...")
-
-        results = search_gmail(
-            "newer_than:30d",
-            max_results=5
-        )
-
-        print(
-            f"Retrieved {len(results)} emails."
-        )
-
-        for email in results:
-
-            print()
-
-            print(
-                f"Subject: {email.get('subject')}"
-            )
-
-            print(
-                f"From: {email.get('from')}"
-            )
-
-            print(
-                f"Date: {email.get('date')}"
-            )
-
-        # -------------------------------------------------
-        # SEND TEST
-        # -------------------------------------------------
-
-        print()
-        print("SEND EMAIL TEST:")
-
-        print(
-            "Skipped intentionally."
-        )
-
-        print(
-            "Real Gmail write operations require "
-            "explicit approval through the Action Agent."
-        )
-
-    except Exception as exc:
-
-        print()
-        print("GMAIL ERROR")
-
-        print(exc)
-
-    print()
-    print("=" * 60)
-    print("GMAIL TOOL TEST COMPLETE")
-    print("=" * 60)
-
-
-if __name__ == "__main__":
-
-    main()

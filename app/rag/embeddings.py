@@ -1,7 +1,6 @@
 from typing import List
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
 
 # =========================================================
@@ -35,6 +34,8 @@ def get_embedding_model():
         print(
             f"Loading embedding model: {MODEL_NAME}"
         )
+
+        from sentence_transformers import SentenceTransformer
 
         _model = SentenceTransformer(
             MODEL_NAME
@@ -123,128 +124,3 @@ def create_query_embedding(
     return embedding.astype(
         np.float32
     )
-
-
-# =========================================================
-# DIRECT TEST
-# =========================================================
-
-if __name__ == "__main__":
-
-    from pathlib import Path
-
-    from app.pdf_loader import load_pdf
-    from app.chunking import split_text
-
-    print("=" * 60)
-    print("EMBEDDING TEST")
-    print("=" * 60)
-
-    # -----------------------------------------------------
-    # PROJECT ROOT
-    # -----------------------------------------------------
-
-    base_dir = (
-        Path(__file__)
-        .resolve()
-        .parent
-        .parent
-        .parent
-    )
-
-    pdf_path = (
-        base_dir
-        / "data"
-        / "sample.pdf"
-    )
-
-    print()
-    print(
-        f"PDF: {pdf_path}"
-    )
-
-    try:
-
-        # -------------------------------------------------
-        # LOAD PDF
-        # -------------------------------------------------
-
-        text = load_pdf(
-            str(pdf_path)
-        )
-
-        print()
-        print(
-            f"Characters: {len(text)}"
-        )
-
-        # -------------------------------------------------
-        # CHUNK TEXT
-        # -------------------------------------------------
-
-        chunks = split_text(
-            text,
-            chunk_size=500,
-            overlap=100,
-        )
-
-        print()
-        print(
-            f"Chunks: {len(chunks)}"
-        )
-
-        # -------------------------------------------------
-        # CREATE EMBEDDINGS
-        # -------------------------------------------------
-
-        embeddings = create_embeddings(
-            chunks
-        )
-
-        print()
-        print(
-            "EMBEDDINGS CREATED"
-        )
-
-        print(
-            f"Shape: {embeddings.shape}"
-        )
-
-        # -------------------------------------------------
-        # QUERY EMBEDDING
-        # -------------------------------------------------
-
-        query = (
-            "What are the risks and blockers "
-            "in Project X?"
-        )
-
-        query_embedding = (
-            create_query_embedding(
-                query
-            )
-        )
-
-        print()
-        print(
-            "QUERY EMBEDDING CREATED"
-        )
-
-        print(
-            f"Query shape: "
-            f"{query_embedding.shape}"
-        )
-
-        print()
-        print("=" * 60)
-        print("EMBEDDING TEST COMPLETE")
-        print("=" * 60)
-
-    except Exception as exc:
-
-        print()
-        print("=" * 60)
-        print("EMBEDDING ERROR")
-        print("=" * 60)
-
-        print(exc)

@@ -1,10 +1,22 @@
-google-genai
-python-dotenv
-langgraph
-langchain-core
-pydantic
-fastapi
-uvicorn
-pypdf
-chromadb
-numpy
+# Agent
+langgraph>=1.0,<2
+openai>=2,<4
+python-dotenv>=1.0
+
+# API and screens
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2
+streamlit>=1.50,<2
+
+# Jira, Gmail, Notion
+requests>=2.32
+google-api-python-client>=2
+google-auth-oauthlib>=1.2
+notion-client>=2.4,<4
+
+# Document search
+pypdf>=6
+chromadb>=1.5,<2
+sentence-transformers>=5
+numpy>=2

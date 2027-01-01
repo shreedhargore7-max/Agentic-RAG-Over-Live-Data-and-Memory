@@ -114,6 +114,16 @@ class AgentState(TypedDict, total=False):
     action_result: Optional[Dict[str, Any]]
 
     # =========================================================
+    # RELIABILITY
+    # =========================================================
+
+    # Sources that could not be read, for example "Jira: 401".
+    source_errors: List[str]
+
+    # True when the answer came from the deterministic fallback.
+    used_fallback: bool
+
+    # =========================================================
     # WORKFLOW CONTROL
     # =========================================================
 

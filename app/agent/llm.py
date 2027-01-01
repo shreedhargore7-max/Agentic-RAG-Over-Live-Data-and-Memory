@@ -1,85 +1,40 @@
-import os
+"""LLM client (OpenRouter, through its OpenAI-compatible API)."""
 
-from dotenv import load_dotenv
 from openai import OpenAI
 
+from app.config import get_env, require_env
 
-# =========================================================
-# ENVIRONMENT
-# =========================================================
-
-load_dotenv()
-
-
-OPENROUTER_API_KEY = os.getenv(
-    "OPENROUTER_API_KEY"
-)
-
-if not OPENROUTER_API_KEY:
-    raise ValueError(
-        "OPENROUTER_API_KEY is missing. "
-        "Add it to the .env file."
-    )
-
-
-# =========================================================
-# OPENROUTER CLIENT
-# =========================================================
-
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=OPENROUTER_API_KEY,
-)
-
-
-# =========================================================
-# MODEL
-# =========================================================
-
-MODEL_NAME = "openai/gpt-oss-20b"
-
-
-# =========================================================
-# LLM SETTINGS
-# =========================================================
-
-# Keep this small because the current OpenRouter
-# account has limited remaining credits.
-MAX_TOKENS = 512
+DEFAULT_MODEL = "openai/gpt-oss-20b"
+MAX_TOKENS = 1024
 TEMPERATURE = 0.2
 
+_client = None
 
-# =========================================================
-# LLM FUNCTION
-# =========================================================
+
+def _get_client() -> OpenAI:
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=require_env("OPENROUTER_API_KEY"),
+            timeout=60,
+            max_retries=1,
+        )
+    return _client
+
 
 def ask_llm(prompt: str) -> str:
-    """
-    Send a prompt to OpenRouter and return
-    the generated text.
+    """Return the model's answer. Raises when the model is unavailable.
 
-    A small max_tokens value is intentionally used
-    to reduce the cost of each request.
+    Every caller has a deterministic fallback for that case.
     """
-
     if not prompt or not prompt.strip():
         return ""
-
-    response = client.chat.completions.create(
-        model=MODEL_NAME,
-        messages=[
-            {
-                "role": "user",
-                "content": prompt,
-            }
-        ],
+    response = _get_client().chat.completions.create(
+        model=get_env("OPENROUTER_MODEL", DEFAULT_MODEL),
+        messages=[{"role": "user", "content": prompt}],
         max_tokens=MAX_TOKENS,
         temperature=TEMPERATURE,
     )
-
-    if not response.choices:
-        return ""
-
-    content = response.choices[0].message.content
-
+    content = response.choices[0].message.content if response.choices else ""
     return content.strip() if content else ""
